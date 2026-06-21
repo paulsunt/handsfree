@@ -1,3 +1,5 @@
+import time
+
 import pyperclip
 from pynput.keyboard import Controller, Key
 
@@ -7,6 +9,7 @@ def _cmd_v() -> None:
     with kb.pressed(Key.cmd):
         kb.press("v")
         kb.release("v")
+    time.sleep(0.15)  # wait for app to read clipboard before we restore it
 
 
 def paste_text(text: str, paste=_cmd_v) -> None:
