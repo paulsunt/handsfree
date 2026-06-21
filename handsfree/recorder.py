@@ -38,9 +38,22 @@ class Recorder:
     def stop(self) -> str:
         if self._proc is None or self._out_path is None:
             raise RuntimeError("Recorder.stop() вызван без start()")
-        # 'q' заставляет ffmpeg корректно финализировать WAV
         self._proc.communicate(input=b"q")
         path = self._out_path
         self._proc = None
         self._out_path = None
-        return path
+        return _trim_tail(path)
+
+
+def _trim_tail(path: str, ms: int = 250) -> str:
+    """Обрезает последние N ms записи — убирает клик клавиши хоткея."""
+    fd, out_path = tempfile.mkstemp(suffix=".wav")
+    os.close(fd)
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", path,
+         "-af", f"areverse,atrim=start={ms/1000:.3f},areverse",
+         out_path],
+        capture_output=True,
+    )
+    os.unlink(path)
+    return out_path
