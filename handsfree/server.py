@@ -35,6 +35,11 @@ class WhisperServer:
         )
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            if self._proc.poll() is not None:
+                raise RuntimeError(
+                    f"whisper-server завершился с кодом {self._proc.returncode} "
+                    f"(возможно, порт {config.SERVER_PORT} занят)"
+                )
             try:
                 requests.get(_health_url(), timeout=1)
                 return
@@ -50,4 +55,5 @@ class WhisperServer:
                 self._proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
+                self._proc.wait()
             self._proc = None
