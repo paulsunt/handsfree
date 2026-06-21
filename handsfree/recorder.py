@@ -39,7 +39,6 @@ class Recorder:
             raise RuntimeError("Recorder.stop() вызван без start()")
         # 'q' заставляет ffmpeg корректно финализировать WAV
         self._proc.communicate(input=b"q")
-        self._proc.wait()
         path = self._out_path
         self._proc = None
         self._out_path = None

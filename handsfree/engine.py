@@ -16,6 +16,7 @@ def transcribe(wav_path: str, language: str = "auto") -> str:
         ],
         capture_output=True,
         text=True,
-        check=True,
     )
+    if result.returncode != 0:
+        return ""
     return result.stdout.strip()
