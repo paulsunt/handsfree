@@ -20,11 +20,11 @@ echo "==> Сборка whisper.cpp с Metal"
 cmake -S vendor/whisper.cpp -B vendor/whisper.cpp/build -DGGML_METAL=ON
 cmake --build vendor/whisper.cpp/build -j --config Release
 
-echo "==> Загрузка модели large-v3"
+echo "==> Загрузка модели medium"
 mkdir -p models
-if [ ! -f models/ggml-large-v3.bin ]; then
-  bash vendor/whisper.cpp/models/download-ggml-model.sh large-v3
-  mv vendor/whisper.cpp/models/ggml-large-v3.bin models/ggml-large-v3.bin
+if [ ! -f models/ggml-medium.bin ]; then
+  bash vendor/whisper.cpp/models/download-ggml-model.sh medium
+  mv vendor/whisper.cpp/models/ggml-medium.bin models/ggml-medium.bin
 fi
 
 echo "==> Готово."
