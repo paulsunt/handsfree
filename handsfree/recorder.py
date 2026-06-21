@@ -12,6 +12,7 @@ def build_ffmpeg_cmd(device: str, out_path: str) -> list[str]:
         "-i", device,
         "-ar", "16000",
         "-ac", "1",
+        "-af", "highpass=f=100,afftdn=nf=-20",
         out_path,
     ]
 
