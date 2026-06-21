@@ -8,8 +8,6 @@ from handsfree.engine import transcribe as _transcribe
 from handsfree.injector import paste_text as _paste
 from handsfree.recorder import Recorder
 
-_PID_FILE = "/tmp/handsfree.pid"
-
 
 class Dictation:
     def __init__(self, recorder, transcribe, paste, fb):
@@ -67,11 +65,7 @@ def main() -> None:
 
     signal.signal(signal.SIGUSR1, _on_sigusr1)
 
-    with open(_PID_FILE, "w") as f:
-        f.write(str(os.getpid()))
-
-    print(f"Готов. PID {os.getpid()} записан в {_PID_FILE}.")
-    print("Триггер: Automator Quick Action → Handsfree Toggle. Ctrl+C для выхода.")
+    print("Готов. Триггер: Automator Quick Action → Handsfree Toggle. Ctrl+C для выхода.")
 
     try:
         while True:
@@ -80,11 +74,6 @@ def main() -> None:
                 threading.Thread(target=d.on_hotkey, daemon=True).start()
     except KeyboardInterrupt:
         pass
-    finally:
-        try:
-            os.unlink(_PID_FILE)
-        except FileNotFoundError:
-            pass
 
 
 if __name__ == "__main__":
