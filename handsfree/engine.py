@@ -1,22 +1,28 @@
-import subprocess
+import requests
 
 from handsfree import config
 
 
+def _inference_url() -> str:
+    return f"http://{config.SERVER_HOST}:{config.SERVER_PORT}/inference"
+
+
 def transcribe(wav_path: str, language: str = "auto") -> str:
-    """Распознаёт WAV-файл (16 kHz mono) в текст через whisper-cli."""
-    result = subprocess.run(
-        [
-            str(config.WHISPER_CLI),
-            "-m", str(config.MODEL_PATH),
-            "-l", language,
-            "-nt",   # без таймстампов
-            "-np",   # без служебных принтов
-            "-f", wav_path,
-        ],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
+    """Распознаёт WAV (16 kHz mono) в текст через резидентный whisper-server."""
+    try:
+        with open(wav_path, "rb") as f:
+            resp = requests.post(
+                _inference_url(),
+                files={"file": f},
+                data={
+                    "language": language,
+                    "response_format": "text",
+                    "temperature": "0",
+                },
+                timeout=30,
+            )
+    except requests.RequestException:
         return ""
-    return result.stdout.strip()
+    if resp.status_code != 200:
+        return ""
+    return resp.text.strip()
