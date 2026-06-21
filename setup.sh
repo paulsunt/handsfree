@@ -3,8 +3,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
+echo "==> Создание виртуального окружения"
+if [ ! -d .venv ]; then
+  python3 -m venv .venv
+fi
+
 echo "==> Установка Python-зависимостей"
-python3 -m pip install -r requirements.txt
+.venv/bin/pip install -r requirements.txt
 
 echo "==> Клонирование whisper.cpp"
 if [ ! -d vendor/whisper.cpp ]; then
