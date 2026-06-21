@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+echo "==> Установка Python-зависимостей"
+python3 -m pip install -r requirements.txt
+
+echo "==> Клонирование whisper.cpp"
+if [ ! -d vendor/whisper.cpp ]; then
+  git clone https://github.com/ggml-org/whisper.cpp vendor/whisper.cpp
+fi
+
+echo "==> Сборка whisper.cpp с Metal"
+cmake -S vendor/whisper.cpp -B vendor/whisper.cpp/build -DGGML_METAL=ON
+cmake --build vendor/whisper.cpp/build -j --config Release
+
+echo "==> Загрузка модели large-v3"
+mkdir -p models
+if [ ! -f models/ggml-large-v3.bin ]; then
+  bash vendor/whisper.cpp/models/download-ggml-model.sh large-v3
+  mv vendor/whisper.cpp/models/ggml-large-v3.bin models/ggml-large-v3.bin
+fi
+
+echo "==> Готово."
+echo
+echo "ВАЖНО: выдай разрешения в System Settings → Privacy & Security:"
+echo "  • Microphone        — твоему терминалу (для записи через ffmpeg)"
+echo "  • Accessibility     — твоему терминалу (для Cmd+V)"
+echo "  • Input Monitoring  — твоему терминалу (для глобального хоткея)"

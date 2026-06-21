@@ -1,0 +1,6 @@
+vendor/
+models/
+__pycache__/
+*.pyc
+.pytest_cache/
+/tmp/
