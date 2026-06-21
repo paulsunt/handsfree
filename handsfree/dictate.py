@@ -1,9 +1,14 @@
+import os
+import signal
 import sys
+import threading
 
 from handsfree import config, feedback as _feedback
 from handsfree.engine import transcribe as _transcribe
 from handsfree.injector import paste_text as _paste
 from handsfree.recorder import Recorder
+
+_PID_FILE = "/tmp/handsfree.pid"
 
 
 class Dictation:
@@ -47,7 +52,6 @@ def _check_prerequisites() -> bool:
 def main() -> None:
     if not _check_prerequisites():
         sys.exit(1)
-    from pynput import keyboard
 
     d = Dictation(
         recorder=Recorder(),
@@ -55,10 +59,32 @@ def main() -> None:
         paste=_paste,
         fb=_feedback,
     )
-    print(f"Готов. Хоткей: {config.HOTKEY} (Option+Q). Ctrl+C для выхода.")
-    print("Если хоткей не реагирует — выдай Input Monitoring и Accessibility в System Settings.")
-    with keyboard.GlobalHotKeys({config.HOTKEY: d.on_hotkey}) as h:
-        h.join()
+
+    _toggle = threading.Event()
+
+    def _on_sigusr1(signum, frame):
+        _toggle.set()
+
+    signal.signal(signal.SIGUSR1, _on_sigusr1)
+
+    with open(_PID_FILE, "w") as f:
+        f.write(str(os.getpid()))
+
+    print(f"Готов. PID {os.getpid()} записан в {_PID_FILE}.")
+    print("Триггер: Automator Quick Action → Handsfree Toggle. Ctrl+C для выхода.")
+
+    try:
+        while True:
+            if _toggle.wait(timeout=1.0):
+                _toggle.clear()
+                threading.Thread(target=d.on_hotkey, daemon=True).start()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            os.unlink(_PID_FILE)
+        except FileNotFoundError:
+            pass
 
 
 if __name__ == "__main__":
