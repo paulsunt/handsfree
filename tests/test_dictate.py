@@ -1,3 +1,6 @@
+import pytest
+
+from handsfree import dictate
 from handsfree.dictate import Dictation
 
 
@@ -61,3 +64,18 @@ def test_empty_transcription_triggers_error_sound_and_no_paste():
     assert pasted == []
     assert "error" in fb.events
     assert d.state == "idle"
+
+
+class _FakeServerFail:
+    def start(self, *a, **k):
+        raise RuntimeError("boom")
+
+    def stop(self):
+        pass
+
+
+def test_main_exits_when_server_fails_to_start(monkeypatch):
+    monkeypatch.setattr(dictate, "_check_prerequisites", lambda: True)
+    with pytest.raises(SystemExit) as exc:
+        dictate.main(make_server=lambda: _FakeServerFail())
+    assert exc.value.code == 1

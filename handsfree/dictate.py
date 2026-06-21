@@ -7,6 +7,7 @@ from handsfree import config, feedback as _feedback
 from handsfree.engine import transcribe as _transcribe
 from handsfree.injector import paste_text as _paste
 from handsfree.recorder import Recorder
+from handsfree.server import WhisperServer
 
 
 class Dictation:
@@ -38,8 +39,8 @@ class Dictation:
 
 def _check_prerequisites() -> bool:
     ok = True
-    if not config.WHISPER_CLI.exists():
-        print(f"Нет whisper-cli: {config.WHISPER_CLI}. Запусти setup.sh.")
+    if not config.WHISPER_SERVER.exists():
+        print(f"Нет whisper-server: {config.WHISPER_SERVER}. Запусти setup.sh.")
         ok = False
     if not config.MODEL_PATH.exists():
         print(f"Нет модели: {config.MODEL_PATH}. Запусти setup.sh.")
@@ -47,8 +48,15 @@ def _check_prerequisites() -> bool:
     return ok
 
 
-def main() -> None:
+def main(make_server=WhisperServer) -> None:
     if not _check_prerequisites():
+        sys.exit(1)
+
+    server = make_server()
+    try:
+        server.start()
+    except RuntimeError as e:
+        print(f"whisper-server не запустился: {e}")
         sys.exit(1)
 
     d = Dictation(
@@ -74,6 +82,8 @@ def main() -> None:
                 threading.Thread(target=d.on_hotkey, daemon=True).start()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.stop()
 
 
 if __name__ == "__main__":
