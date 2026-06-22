@@ -1,7 +1,9 @@
+import threading
+
 import pytest
 
 from handsfree import dictate
-from handsfree.dictate import Dictation
+from handsfree.dictate import Dictation, transcribe_and_paste
 
 
 class FakeRecorder:
@@ -64,6 +66,52 @@ def test_empty_transcription_triggers_error_sound_and_no_paste():
     assert pasted == []
     assert "error" in fb.events
     assert d.state == "idle"
+
+
+def test_transcribe_and_paste_pastes_nonempty():
+    fb = FakeFeedback()
+    pasted = []
+    ok = transcribe_and_paste(
+        "/tmp/x.wav",
+        transcribe=lambda wav: "привет",
+        paste=lambda t: pasted.append(t),
+        fb=fb,
+    )
+    assert ok is True
+    assert pasted == ["привет"]
+    assert "insert" in fb.events
+
+
+def test_transcribe_and_paste_errors_on_empty():
+    fb = FakeFeedback()
+    pasted = []
+    ok = transcribe_and_paste(
+        "/tmp/x.wav",
+        transcribe=lambda wav: "",
+        paste=lambda t: pasted.append(t),
+        fb=fb,
+    )
+    assert ok is False
+    assert pasted == []
+    assert "error" in fb.events
+
+
+def test_hotkey_ignored_when_busy_held():
+    rec = FakeRecorder()
+    fb = FakeFeedback()
+    held = threading.Lock()
+    held.acquire()  # simulate voice contour mid-dictation
+    d = Dictation(
+        recorder=rec,
+        transcribe=lambda wav: "x",
+        paste=lambda t: None,
+        fb=fb,
+        busy=held,
+    )
+    d.on_hotkey()
+    assert d.state == "idle"
+    assert rec.started is False
+    assert fb.events == []
 
 
 class _FakeServerFail:

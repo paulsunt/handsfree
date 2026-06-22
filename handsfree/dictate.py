@@ -9,16 +9,33 @@ from handsfree.recorder import Recorder
 from handsfree.server import WhisperServer
 
 
+def transcribe_and_paste(wav, transcribe, paste, fb) -> bool:
+    """Распознаёт wav и вставляет текст. True если что-то вставлено."""
+    text = transcribe(wav)
+    if text:
+        paste(text)
+        fb.insert()
+        return True
+    fb.error()
+    return False
+
+
+busy = threading.Lock()  # общий замок авто-паузы (хоткей ↔ голос)
+
+
 class Dictation:
-    def __init__(self, recorder, transcribe, paste, fb):
+    def __init__(self, recorder, transcribe, paste, fb, busy=None):
         self._recorder = recorder
         self._transcribe = transcribe
         self._paste = paste
         self._fb = fb
+        self._busy = busy or threading.Lock()
         self.state = "idle"
 
     def on_hotkey(self) -> None:
         if self.state == "idle":
+            if not self._busy.acquire(blocking=False):
+                return  # другой контур уже диктует — игнорируем
             self.state = "recording"
             self._fb.start()
             self._recorder.start()
@@ -26,13 +43,11 @@ class Dictation:
             self.state = "transcribing"
             self._fb.stop()
             wav = self._recorder.stop()
-            text = self._transcribe(wav)
-            if text:
-                self._paste(text)
-                self._fb.insert()
-            else:
-                self._fb.error()
-            self.state = "idle"
+            try:
+                transcribe_and_paste(wav, self._transcribe, self._paste, self._fb)
+            finally:
+                self._busy.release()
+                self.state = "idle"
         # state == "transcribing": игнорируем повторное нажатие (защита от гонки)
 
 
