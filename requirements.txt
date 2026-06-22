@@ -2,5 +2,6 @@ pynput==1.7.7
 pyperclip==1.9.0
 pytest==8.3.4
 requests==2.32.3
-vosk==0.3.45
+vosk==0.3.44
 sounddevice==0.5.1
+PyQt6>=6.5.0
