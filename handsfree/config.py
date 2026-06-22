@@ -16,6 +16,7 @@ MIC_DEVICE = ":0"
 # --- голосовая активация ---
 VOSK_MODEL_PATH = ROOT / "models" / "vosk-model-small-ru-0.22"
 WAKE_PHRASE = "саня запись"
+INITIAL_SILENCE_MS = 5000
 SILENCE_MS = 2000
 MAX_CAPTURE_MS = 30000
 HEARTBEAT_MS = 1500
