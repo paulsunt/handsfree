@@ -6,6 +6,7 @@ import requests
 
 from handsfree import config, engine
 
+
 SAMPLES = Path(__file__).parent / "samples"
 
 

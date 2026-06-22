@@ -49,7 +49,7 @@ def test_first_press_starts_recording():
 
 
 def test_second_press_transcribes_and_pastes():
-    d, rec, fb, pasted = make("привет мир")
+    d, _, fb, pasted = make("привет мир")
     d.on_hotkey()  # старт
     d.on_hotkey()  # стоп + распознавание
     assert d.state == "idle"
@@ -58,7 +58,7 @@ def test_second_press_transcribes_and_pastes():
 
 
 def test_empty_transcription_triggers_error_sound_and_no_paste():
-    d, rec, fb, pasted = make("")
+    d, _, fb, pasted = make("")
     d.on_hotkey()
     d.on_hotkey()
     assert pasted == []

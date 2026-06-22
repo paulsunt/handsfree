@@ -1,0 +1,31 @@
+[tool.ruff]
+# Target Python version
+target-version = "py310"
+line-length = 100
+
+
+[tool.ruff.lint]
+# List of rule codes to enable
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort (import sorting)
+    "B",   # flake8-bugbear (common design issues/bugs)
+    "UP",  # pyupgrade (modernize Python syntax)
+    "N",   # pep8-naming (naming conventions)
+    "RUF", # Ruff-specific rules
+    "SIM", # flake8-simplify (suggest simpler code patterns)
+    "PTH", # flake8-use-pathlib (use pathlib where applicable)
+]
+
+# List of rule codes to ignore
+ignore = [
+    "RUF001", # Ignore Cyrillic characters being flagged as ambiguous with Latin
+    "RUF002", # Docstring ambiguous characters
+    "RUF003", # Comment ambiguous characters
+]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+lines-after-imports = 2

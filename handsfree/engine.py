@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import requests
 
 from handsfree import config
@@ -10,7 +12,7 @@ def _inference_url() -> str:
 def transcribe(wav_path: str, language: str = "auto") -> str:
     """Распознаёт WAV (16 kHz mono) в текст через резидентный whisper-server."""
     try:
-        with open(wav_path, "rb") as f:
+        with Path(wav_path).open("rb") as f:
             resp = requests.post(
                 _inference_url(),
                 files={"file": f},

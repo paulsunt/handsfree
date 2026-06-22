@@ -1,6 +1,7 @@
+import os
 import subprocess
 import tempfile
-import os
+from pathlib import Path
 
 from handsfree import config
 
@@ -55,5 +56,5 @@ def _trim_tail(path: str, ms: int = 250) -> str:
          out_path],
         capture_output=True,
     )
-    os.unlink(path)
+    Path(path).unlink()
     return out_path

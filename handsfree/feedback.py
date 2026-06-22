@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 
+
 _SND = Path("/System/Library/Sounds")
 
 SOUNDS = {
