@@ -41,18 +41,27 @@ class Dictation:
         if self.state == "idle":
             if not self._busy.acquire(blocking=False):
                 return  # другой контур уже диктует — игнорируем
-            self.state = "recording"
-            self._fb.start()
-            if self._ui_queue:
-                self._ui_queue.put("show")
-            self._recorder.start()
+            started = False
+            try:
+                self.state = "recording"
+                self._fb.start()
+                if self._ui_queue:
+                    self._ui_queue.put("show")
+                self._recorder.start()
+                started = True
+            finally:
+                if not started:
+                    if self._ui_queue:
+                        self._ui_queue.put("hide")
+                    self._busy.release()
+                    self.state = "idle"
         elif self.state == "recording":
             self.state = "transcribing"
             self._fb.stop()
             if self._ui_queue:
                 self._ui_queue.put("processing")
-            wav = self._recorder.stop()
             try:
+                wav = self._recorder.stop()
                 transcribe_and_paste(wav, self._transcribe, self._paste, self._fb)
             finally:
                 if self._ui_queue:
@@ -113,13 +122,15 @@ def main(make_server=WhisperServer) -> None:
     def _on_capture(pcm: bytes) -> None:
         wav = audio.write_wav(pcm)
         filtered = audio.filter_wav(wav)
-        transcribe_and_paste(
-            filtered,
-            lambda w: _transcribe(w, config.LANGUAGE),
-            _paste,
-            _feedback,
-        )
-        ui_queue.put("hide")
+        try:
+            transcribe_and_paste(
+                filtered,
+                lambda w: _transcribe(w, config.LANGUAGE),
+                _paste,
+                _feedback,
+            )
+        finally:
+            ui_queue.put("hide")
 
     voice = None
     stream = None
@@ -158,8 +169,6 @@ def main(make_server=WhisperServer) -> None:
         if stream is not None:
             stream.close()
         server.stop()
-        ui_process.terminate()
-        ui_process.join()
 
 
 if __name__ == "__main__":
