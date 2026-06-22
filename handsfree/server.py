@@ -14,6 +14,7 @@ def build_server_cmd() -> list[str]:
         "--port", str(config.SERVER_PORT),
         "-l", config.LANGUAGE,
         "-nt",
+        "-fa",
     ]
 
 

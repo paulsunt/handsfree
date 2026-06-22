@@ -8,3 +8,8 @@ def test_build_server_cmd_has_model_host_port():
     assert cmd[cmd.index("--host") + 1] == config.SERVER_HOST
     assert cmd[cmd.index("--port") + 1] == str(config.SERVER_PORT)
     assert "-nt" in cmd
+
+
+def test_build_server_cmd_enables_flash_attention():
+    cmd = server.build_server_cmd()
+    assert "-fa" in cmd
