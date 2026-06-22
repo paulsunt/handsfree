@@ -12,3 +12,10 @@ SERVER_PORT = 8181
 
 LANGUAGE = "auto"
 MIC_DEVICE = ":0"
+
+# --- голосовая активация ---
+VOSK_MODEL_PATH = ROOT / "models" / "vosk-model-small-ru-0.22"
+WAKE_PHRASE = "саня запись"
+SILENCE_MS = 2000
+MAX_CAPTURE_MS = 30000
+HEARTBEAT_MS = 1500

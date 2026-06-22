@@ -17,3 +17,11 @@ def test_server_constants_present():
 
 def test_model_is_large_v3_turbo():
     assert config.MODEL_PATH.name == "ggml-large-v3-turbo.bin"
+
+
+def test_voice_constants_present():
+    assert config.VOSK_MODEL_PATH.name == "vosk-model-small-ru-0.22"
+    assert config.WAKE_PHRASE == "саня запись"
+    assert config.SILENCE_MS == 2000
+    assert config.MAX_CAPTURE_MS == 30000
+    assert config.HEARTBEAT_MS == 1500
