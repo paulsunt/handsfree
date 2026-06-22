@@ -2,6 +2,8 @@ import queue
 import re
 import threading
 import time
+import math
+import array
 
 from handsfree import config
 
@@ -17,36 +19,43 @@ class WakePhraseMatcher:
         toks = phrase.lower().split()
         if len(toks) < 2:
             raise ValueError(f"WAKE_PHRASE must have at least 2 words, got: {phrase!r}")
-        self._name = toks[0]
         self._verb_prefix = toks[1][:4]  # "запи" — «запись» and «запиши» share only «запи»
 
     def matches(self, text: str) -> bool:
         toks = _normalize(text)
-        return self._name in toks and any(t.startswith(self._verb_prefix) for t in toks)
+        has_name = any(t.startswith("сан") or t.startswith("сон") for t in toks)
+        has_verb = any(t.startswith(self._verb_prefix) for t in toks)
+        return has_name and has_verb
 
 
 class SilenceEndpointer:
     """Эндпоинтинг по тишине: стоп после N мс без речи или по жёсткому потолку."""
 
     def __init__(self, silence_ms: int = config.SILENCE_MS,
+                 initial_silence_ms: int = config.INITIAL_SILENCE_MS,
                  max_capture_ms: int = config.MAX_CAPTURE_MS):
         self._silence = silence_ms / 1000
+        self._initial_silence = initial_silence_ms / 1000
         self._max = max_capture_ms / 1000
         self._start = 0.0
         self._last_speech = 0.0
+        self._has_spoken = False
 
     def start(self, now: float) -> None:
         self._start = now
         self._last_speech = now
+        self._has_spoken = False
 
     def update(self, now: float, has_speech: bool) -> None:
         if has_speech:
             self._last_speech = now
+            self._has_spoken = True
 
     def should_stop(self, now: float) -> bool:
         if now - self._start >= self._max:
             return True
-        return now - self._last_speech >= self._silence
+        timeout = self._silence if self._has_spoken else self._initial_silence
+        return now - self._last_speech >= timeout
 
 
 def needs_reopen(now: float, last_block_at: float, heartbeat_ms: int, errored: bool) -> bool:
@@ -138,7 +147,7 @@ class VoiceListener:
     """Always-on автомат: listening → capturing → listening."""
 
     def __init__(self, recognizer, matcher, endpointer, fb, busy,
-                 on_capture, clock=time.monotonic):
+                 on_capture, clock=time.monotonic, ui_queue=None):
         self._rec = recognizer
         self._matcher = matcher
         self._ep = endpointer
@@ -146,6 +155,7 @@ class VoiceListener:
         self._busy = busy
         self._on_capture = on_capture
         self._clock = clock
+        self._ui_queue = ui_queue
         self.state = "listening"
         self._buffer: list[bytes] = []
 
@@ -160,14 +170,27 @@ class VoiceListener:
                 self._buffer = []
                 self._ep.start(self._clock())
                 self.state = "capturing"
+                if self._ui_queue:
+                    self._ui_queue.put("show")
             return
         # capturing
         self._buffer.append(pcm)
+
+        # calculate approximate RMS volume (0.0 to ~1.0 scaled)
+        if self._ui_queue:
+            samples = array.array('h', pcm)
+            if len(samples) > 0:
+                rms = math.sqrt(sum(s*s for s in samples) / len(samples))
+                vol = min(rms / 32768.0 * 10, 1.0)  # scale up for visibility
+                self._ui_queue.put(f"volume:{vol}")
+
         text = self._rec.accept(pcm)
         now = self._clock()
         self._ep.update(now, has_speech=bool(text))
         if self._ep.should_stop(now):
             self._fb.stop()
+            if self._ui_queue:
+                self._ui_queue.put("processing")
             pcm_all = b"".join(self._buffer)
             self._buffer = []
             try:
@@ -181,6 +204,8 @@ class VoiceListener:
         """Прерывание захвата (смена устройства): без вставки обрывка."""
         if self.state == "capturing":
             self._fb.error()
+            if self._ui_queue:
+                self._ui_queue.put("hide")
             self._buffer = []
             self._busy.release()
             self._rec.reset()
