@@ -3,6 +3,7 @@ import queue
 import multiprocessing
 import math
 import random
+import collections
 from PyQt6.QtWidgets import QApplication, QWidget
 from PyQt6.QtCore import Qt, QTimer, QPointF
 from PyQt6.QtGui import QPainter, QPen, QColor, QPolygonF
@@ -12,7 +13,7 @@ class CardiogramOrb(QWidget):
         super().__init__()
         self.q = q
         self.state = "hidden"  # hidden, capturing, processing
-        self.volumes = [0] * 50
+        self.volumes = collections.deque([0] * 50, maxlen=50)
         
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint | 
@@ -30,9 +31,13 @@ class CardiogramOrb(QWidget):
         self.timer.start(50)
 
     def poll_queue(self):
-        try:
-            while True:
+        while True:
+            try:
                 msg = self.q.get_nowait()
+            except queue.Empty:
+                break
+                
+            try:
                 if msg == "show":
                     self.state = "capturing"
                     self.show()
@@ -44,12 +49,9 @@ class CardiogramOrb(QWidget):
                 elif isinstance(msg, str) and msg.startswith("volume:"):
                     if self.state == "capturing":
                         vol = float(msg.split(":")[1])
-                        self.volumes.pop(0)
                         self.volumes.append(vol)
-        except queue.Empty:
-            pass
-        except Exception:
-            pass
+            except (ValueError, IndexError) as e:
+                print(f"Error processing message '{msg}': {e}", file=sys.stderr)
             
         if self.state != "hidden":
             self.update()
