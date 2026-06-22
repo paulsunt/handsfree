@@ -1,4 +1,4 @@
-from handsfree.listener import SilenceEndpointer, WakePhraseMatcher
+from handsfree.listener import SilenceEndpointer, WakePhraseMatcher, backoff_delays, needs_reopen
 
 
 def test_matches_exact_phrase():
@@ -53,3 +53,18 @@ def test_max_capture_forces_stop():
     # constant speech, never silent — but cap hits at 30s
     ep.update(now=29.0, has_speech=True)
     assert ep.should_stop(now=30.0) is True
+
+
+def test_needs_reopen_on_error():
+    assert needs_reopen(now=10.0, last_block_at=10.0, heartbeat_ms=1500, errored=True) is True
+
+
+def test_needs_reopen_on_silence_gap():
+    assert needs_reopen(now=12.0, last_block_at=10.0, heartbeat_ms=1500, errored=False) is True
+    assert needs_reopen(now=11.0, last_block_at=10.0, heartbeat_ms=1500, errored=False) is False
+
+
+def test_backoff_delays_sequence():
+    gen = backoff_delays(base=0.3, factor=2.0, cap=5.0)
+    got = [round(next(gen), 4) for _ in range(6)]
+    assert got == [0.3, 0.6, 1.2, 2.4, 4.8, 5.0]

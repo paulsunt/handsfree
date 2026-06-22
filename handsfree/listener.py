@@ -1,4 +1,7 @@
+import queue
 import re
+import threading
+import time
 
 from handsfree import config
 
@@ -42,3 +45,88 @@ class SilenceEndpointer:
         if now - self._start >= self._max:
             return True
         return now - self._last_speech >= self._silence
+
+
+def needs_reopen(now: float, last_block_at: float, heartbeat_ms: int, errored: bool) -> bool:
+    if errored:
+        return True
+    return (now - last_block_at) * 1000 >= heartbeat_ms
+
+
+def backoff_delays(base: float = 0.3, factor: float = 2.0, cap: float = 5.0):
+    delay = base
+    while True:
+        yield delay
+        delay = min(delay * factor, cap)
+
+
+class AudioStream:
+    """Резидентный 16k mono int16 поток с watchdog-переоткрытием при смене устройства."""
+
+    def __init__(self, blocksize: int = 480, heartbeat_ms: int = config.HEARTBEAT_MS):
+        self._blocksize = blocksize
+        self._heartbeat_ms = heartbeat_ms
+        self._q: queue.Queue[bytes] = queue.Queue()
+        self._last_block_at = time.monotonic()
+        self._errored = False
+        self._stop = threading.Event()
+        self._stream = None  # sd.RawInputStream — imported lazily inside _open
+        self._watchdog = threading.Thread(target=self._supervise, daemon=True)
+
+    def _callback(self, indata, frames, time_info, status):
+        if status:
+            self._errored = True
+        self._last_block_at = time.monotonic()
+        self._q.put(bytes(indata))
+
+    def _open(self) -> None:
+        import sounddevice as sd  # lazy: sounddevice may not be installed at import time
+        self._errored = False
+        self._stream = sd.RawInputStream(
+            samplerate=16000,
+            channels=1,
+            dtype="int16",
+            blocksize=self._blocksize,
+            device=None,
+            callback=self._callback,
+        )
+        self._stream.start()
+        self._last_block_at = time.monotonic()
+
+    def _close_stream(self) -> None:
+        if self._stream is not None:
+            try:
+                self._stream.stop()
+                self._stream.close()
+            except Exception:
+                pass
+            self._stream = None
+
+    def _supervise(self) -> None:
+        delays = backoff_delays()
+        while not self._stop.is_set():
+            if needs_reopen(time.monotonic(), self._last_block_at,
+                            self._heartbeat_ms, self._errored):
+                self._close_stream()
+                try:
+                    self._open()
+                    delays = backoff_delays()
+                except Exception:
+                    time.sleep(next(delays))
+                    continue
+            self._stop.wait(0.3)
+
+    def start(self) -> None:
+        self._open()
+        self._watchdog.start()
+
+    def blocks(self):
+        while not self._stop.is_set():
+            try:
+                yield self._q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+
+    def close(self) -> None:
+        self._stop.set()
+        self._close_stream()
