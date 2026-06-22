@@ -130,3 +130,56 @@ class AudioStream:
     def close(self) -> None:
         self._stop.set()
         self._close_stream()
+
+
+class VoiceListener:
+    """Always-on автомат: listening → capturing → listening."""
+
+    def __init__(self, recognizer, matcher, endpointer, fb, busy,
+                 on_capture, clock=time.monotonic):
+        self._rec = recognizer
+        self._matcher = matcher
+        self._ep = endpointer
+        self._fb = fb
+        self._busy = busy
+        self._on_capture = on_capture
+        self._clock = clock
+        self.state = "listening"
+        self._buffer: list[bytes] = []
+
+    def feed(self, pcm: bytes) -> None:
+        if self.state == "listening":
+            if self._busy.locked():
+                return  # авто-пауза: другой контур диктует
+            text = self._rec.accept(pcm)
+            if self._matcher.matches(text) and self._busy.acquire(blocking=False):
+                self._fb.start()
+                self._rec.reset()
+                self._buffer = []
+                self._ep.start(self._clock())
+                self.state = "capturing"
+            return
+        # capturing
+        self._buffer.append(pcm)
+        text = self._rec.accept(pcm)
+        now = self._clock()
+        self._ep.update(now, has_speech=bool(text))
+        if self._ep.should_stop(now):
+            self._fb.stop()
+            pcm_all = b"".join(self._buffer)
+            self._buffer = []
+            try:
+                self._on_capture(pcm_all)
+            finally:
+                self._busy.release()
+                self._rec.reset()
+                self.state = "listening"
+
+    def abort(self) -> None:
+        """Прерывание захвата (смена устройства): без вставки обрывка."""
+        if self.state == "capturing":
+            self._fb.error()
+            self._buffer = []
+            self._busy.release()
+            self._rec.reset()
+            self.state = "listening"

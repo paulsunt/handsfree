@@ -1,4 +1,127 @@
-from handsfree.listener import SilenceEndpointer, WakePhraseMatcher, backoff_delays, needs_reopen
+import threading
+
+from handsfree.listener import (
+    SilenceEndpointer,
+    VoiceListener,
+    WakePhraseMatcher,
+    backoff_delays,
+    needs_reopen,
+)
+
+
+class FakeRecognizer:
+    """Возвращает заранее заданные строки по очереди; пустая = тишина."""
+    def __init__(self, texts):
+        self._texts = list(texts)
+        self.resets = 0
+
+    def accept(self, pcm):
+        return self._texts.pop(0) if self._texts else ""
+
+    def reset(self):
+        self.resets += 1
+
+
+class FakeFb:
+    def __init__(self):
+        self.events = []
+
+    def start(self):
+        self.events.append("start")
+
+    def stop(self):
+        self.events.append("stop")
+
+    def insert(self):
+        self.events.append("insert")
+
+    def error(self):
+        self.events.append("error")
+
+
+def _clock_from(values):
+    it = iter(values)
+    return lambda: next(it)
+
+
+def test_activates_on_wake_phrase_and_captures_until_silence():
+    rec = FakeRecognizer(["саня запись", "привет мир", "", ""])
+    fb = FakeFb()
+    captured = []
+    vl = VoiceListener(
+        recognizer=rec,
+        matcher=WakePhraseMatcher(),
+        endpointer=SilenceEndpointer(silence_ms=2000, max_capture_ms=30000),
+        fb=fb,
+        busy=threading.Lock(),
+        on_capture=lambda pcm: captured.append(pcm),
+        clock=_clock_from([0.0, 0.0, 0.5, 2.6]),
+    )
+    vl.feed(b"a")   # wake → capturing, fb.start
+    assert vl.state == "capturing"
+    assert "start" in fb.events
+    assert rec.resets == 1
+    vl.feed(b"b")   # speech "привет мир" at t=0.5
+    vl.feed(b"c")   # silence at... still <2s
+    vl.feed(b"d")   # silence at 2.6 → stop
+    assert vl.state == "listening"
+    assert "stop" in fb.events
+    assert captured == [b"bcd"]   # buffer excludes wake block, includes post-wake blocks
+
+
+def test_wake_block_not_in_capture_buffer():
+    rec = FakeRecognizer(["саня запись", "", ""])
+    fb = FakeFb()
+    captured = []
+    vl = VoiceListener(
+        recognizer=rec,
+        matcher=WakePhraseMatcher(),
+        endpointer=SilenceEndpointer(silence_ms=2000, max_capture_ms=30000),
+        fb=fb,
+        busy=threading.Lock(),
+        on_capture=lambda pcm: captured.append(pcm),
+        clock=_clock_from([0.0, 0.0, 2.5]),
+    )
+    vl.feed(b"WAKE")   # activator block — must NOT be in buffer
+    vl.feed(b"x")
+    vl.feed(b"y")      # silence → stop at 2.5
+    assert captured == [b"xy"]
+
+
+def test_ignored_while_busy():
+    busy = threading.Lock()
+    busy.acquire()
+    rec = FakeRecognizer(["саня запись"])
+    fb = FakeFb()
+    vl = VoiceListener(
+        recognizer=rec,
+        matcher=WakePhraseMatcher(),
+        endpointer=SilenceEndpointer(),
+        fb=fb,
+        busy=busy,
+        on_capture=lambda pcm: None,
+        clock=lambda: 0.0,
+    )
+    vl.feed(b"a")
+    assert vl.state == "listening"
+    assert fb.events == []
+
+
+def test_abort_releases_and_errors():
+    busy = threading.Lock()
+    rec = FakeRecognizer(["саня запись", ""])
+    fb = FakeFb()
+    vl = VoiceListener(
+        recognizer=rec, matcher=WakePhraseMatcher(),
+        endpointer=SilenceEndpointer(), fb=fb, busy=busy,
+        on_capture=lambda pcm: None, clock=_clock_from([0.0, 0.0]),
+    )
+    vl.feed(b"a")             # → capturing, busy held
+    assert vl.state == "capturing"
+    vl.abort()
+    assert vl.state == "listening"
+    assert "error" in fb.events
+    assert busy.acquire(blocking=False) is True   # released
 
 
 def test_matches_exact_phrase():
