@@ -561,7 +561,7 @@ class WakePhraseMatcher:
     def __init__(self, phrase: str = config.WAKE_PHRASE):
         toks = phrase.lower().split()
         self._name = toks[0]
-        self._verb_prefix = toks[1][:5]  # "запис"
+        self._verb_prefix = toks[1][:4]  # "запи" — 4 chars: «запись» and «запиши» share only «запи»
 
     def matches(self, text: str) -> bool:
         toks = _normalize(text)
