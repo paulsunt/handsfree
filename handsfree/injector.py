@@ -14,11 +14,14 @@ def _focused_app() -> str:
 
 def _cmd_v() -> None:
     kb = Controller()
-    
     # Release any modifiers that might be physically held down (e.g. Cmd+Shift+2)
-    for key in (Key.shift, Key.shift_l, Key.shift_r, Key.cmd, Key.cmd_l, Key.cmd_r, Key.alt, Key.alt_l, Key.alt_r, Key.ctrl, Key.ctrl_l, Key.ctrl_r):
+    for key in (
+        Key.shift, Key.shift_l, Key.shift_r,
+        Key.cmd, Key.cmd_l, Key.cmd_r,
+        Key.alt, Key.alt_l, Key.alt_r,
+        Key.ctrl, Key.ctrl_l, Key.ctrl_r,
+    ):
         kb.release(key)
-        
     with kb.pressed(Key.cmd):
         kb.press("v")
         kb.release("v")

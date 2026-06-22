@@ -127,3 +127,16 @@ def test_main_exits_when_server_fails_to_start(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         dictate.main(make_server=lambda: _FakeServerFail())
     assert exc.value.code == 1
+
+
+def test_prerequisites_requires_vosk_model(monkeypatch, capsys):
+    from unittest.mock import MagicMock
+    present = MagicMock()
+    present.exists.return_value = True
+    absent = MagicMock()
+    absent.exists.return_value = False
+    monkeypatch.setattr(dictate.config, "WHISPER_SERVER", present)
+    monkeypatch.setattr(dictate.config, "MODEL_PATH", present)
+    monkeypatch.setattr(dictate.config, "VOSK_MODEL_PATH", absent)
+    assert dictate._check_prerequisites() is False
+    assert "Vosk" in capsys.readouterr().out

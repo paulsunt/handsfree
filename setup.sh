@@ -27,6 +27,13 @@ if [ ! -f models/ggml-large-v3-turbo.bin ]; then
   mv vendor/whisper.cpp/models/ggml-large-v3-turbo.bin models/ggml-large-v3-turbo.bin
 fi
 
+echo "==> Загрузка Vosk-модели (small ru)"
+if [ ! -d models/vosk-model-small-ru-0.22 ]; then
+  curl -L -o /tmp/vosk-ru.zip https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip
+  unzip -q /tmp/vosk-ru.zip -d models/
+  rm /tmp/vosk-ru.zip
+fi
+
 echo "==> Готово."
 echo
 echo "ВАЖНО: выдай разрешения в System Settings → Privacy & Security:"

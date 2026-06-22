@@ -2,9 +2,11 @@ import signal
 import sys
 import threading
 
-from handsfree import config, feedback as _feedback
+from handsfree import audio, config, feedback as _feedback
 from handsfree.engine import transcribe as _transcribe
 from handsfree.injector import paste_text as _paste
+from handsfree.listener import AudioStream, SilenceEndpointer, VoiceListener, WakePhraseMatcher
+from handsfree.recognizer import VoskRecognizer
 from handsfree.recorder import Recorder
 from handsfree.server import WhisperServer
 
@@ -59,6 +61,9 @@ def _check_prerequisites() -> bool:
     if not config.MODEL_PATH.exists():
         print(f"Нет модели: {config.MODEL_PATH}. Запусти setup.sh.")
         ok = False
+    if not config.VOSK_MODEL_PATH.exists():
+        print(f"Нет Vosk-модели: {config.VOSK_MODEL_PATH}. Запусти setup.sh.")
+        ok = False
     return ok
 
 
@@ -78,6 +83,7 @@ def main(make_server=WhisperServer) -> None:
         transcribe=lambda wav: _transcribe(wav, config.LANGUAGE),
         paste=_paste,
         fb=_feedback,
+        busy=busy,
     )
 
     _toggle = threading.Event()
@@ -89,6 +95,41 @@ def main(make_server=WhisperServer) -> None:
 
     print("Готов. Триггер: Automator Quick Action → Handsfree Toggle. Ctrl+C для выхода.")
 
+    def _on_capture(pcm: bytes) -> None:
+        wav = audio.write_wav(pcm)
+        filtered = audio.filter_wav(wav)
+        transcribe_and_paste(
+            filtered,
+            lambda w: _transcribe(w, config.LANGUAGE),
+            _paste,
+            _feedback,
+        )
+
+    voice = None
+    stream = None
+    try:
+        stream = AudioStream()
+        stream.start()
+        voice = VoiceListener(
+            recognizer=VoskRecognizer(str(config.VOSK_MODEL_PATH)),
+            matcher=WakePhraseMatcher(),
+            endpointer=SilenceEndpointer(),
+            fb=_feedback,
+            busy=busy,
+            on_capture=_on_capture,
+        )
+
+        def _voice_loop():
+            # abort() is intentionally unwired for MVP; device-change recovery
+            # is via silence-timeout (SilenceEndpointer) — calling abort() from
+            # another thread while feed() runs risks a double-release of busy.
+            for block in stream.blocks():
+                voice.feed(block)
+
+        threading.Thread(target=_voice_loop, daemon=True).start()
+    except Exception as e:  # голосовой контур не должен ронять демон
+        print(f"Голосовая активация недоступна: {e}. Хоткей работает.")
+
     try:
         while True:
             if _toggle.wait(timeout=1.0):
@@ -97,6 +138,8 @@ def main(make_server=WhisperServer) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        if stream is not None:
+            stream.close()
         server.stop()
 
 
