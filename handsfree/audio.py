@@ -2,6 +2,7 @@ import os
 import subprocess
 import tempfile
 import wave
+from pathlib import Path
 
 
 AUDIO_FILTER = "highpass=f=100,afftdn=nf=-20"
@@ -30,5 +31,6 @@ def filter_wav(in_path: str) -> str:
     os.close(fd)
     result = subprocess.run(build_filter_cmd(in_path, out_path), capture_output=True)
     if result.returncode != 0:
+        Path(out_path).unlink(missing_ok=True)
         return in_path
     return out_path

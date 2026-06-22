@@ -15,8 +15,10 @@ class WakePhraseMatcher:
 
     def __init__(self, phrase: str = config.WAKE_PHRASE):
         toks = phrase.lower().split()
+        if len(toks) < 2:
+            raise ValueError(f"WAKE_PHRASE must have at least 2 words, got: {phrase!r}")
         self._name = toks[0]
-        self._verb_prefix = toks[1][:4]  # "запи"
+        self._verb_prefix = toks[1][:4]  # "запи" — «запись» and «запиши» share only «запи»
 
     def matches(self, text: str) -> bool:
         toks = _normalize(text)
