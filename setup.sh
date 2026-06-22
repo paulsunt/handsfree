@@ -20,11 +20,18 @@ echo "==> Сборка whisper.cpp с Metal"
 cmake -S vendor/whisper.cpp -B vendor/whisper.cpp/build -DGGML_METAL=ON
 cmake --build vendor/whisper.cpp/build -j --config Release
 
-echo "==> Загрузка модели large-v3"
+echo "==> Загрузка модели large-v3-turbo"
 mkdir -p models
-if [ ! -f models/ggml-large-v3.bin ]; then
-  bash vendor/whisper.cpp/models/download-ggml-model.sh large-v3
-  mv vendor/whisper.cpp/models/ggml-large-v3.bin models/ggml-large-v3.bin
+if [ ! -f models/ggml-large-v3-turbo.bin ]; then
+  bash vendor/whisper.cpp/models/download-ggml-model.sh large-v3-turbo
+  mv vendor/whisper.cpp/models/ggml-large-v3-turbo.bin models/ggml-large-v3-turbo.bin
+fi
+
+echo "==> Загрузка Vosk-модели (small ru)"
+if [ ! -d models/vosk-model-small-ru-0.22 ]; then
+  curl -L -o /tmp/vosk-ru.zip https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip
+  unzip -q /tmp/vosk-ru.zip -d models/
+  rm /tmp/vosk-ru.zip
 fi
 
 echo "==> Готово."

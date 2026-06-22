@@ -1,8 +1,9 @@
+import os
 import subprocess
 import tempfile
-import os
+from pathlib import Path
 
-from handsfree import config
+from handsfree import audio, config
 
 
 def build_ffmpeg_cmd(device: str, out_path: str) -> list[str]:
@@ -12,7 +13,7 @@ def build_ffmpeg_cmd(device: str, out_path: str) -> list[str]:
         "-i", device,
         "-ar", "16000",
         "-ac", "1",
-        "-af", "highpass=f=100,afftdn=nf=-20",
+        "-af", audio.AUDIO_FILTER,
         out_path,
     ]
 
@@ -38,9 +39,22 @@ class Recorder:
     def stop(self) -> str:
         if self._proc is None or self._out_path is None:
             raise RuntimeError("Recorder.stop() вызван без start()")
-        # 'q' заставляет ffmpeg корректно финализировать WAV
         self._proc.communicate(input=b"q")
         path = self._out_path
         self._proc = None
         self._out_path = None
-        return path
+        return _trim_tail(path)
+
+
+def _trim_tail(path: str, ms: int = 250) -> str:
+    """Обрезает последние N ms записи — убирает клик клавиши хоткея."""
+    fd, out_path = tempfile.mkstemp(suffix=".wav")
+    os.close(fd)
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", path,
+         "-af", f"areverse,atrim=start={ms/1000:.3f},areverse",
+         out_path],
+        capture_output=True,
+    )
+    Path(path).unlink()
+    return out_path
