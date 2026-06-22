@@ -1,6 +1,7 @@
 import signal
 import sys
 import threading
+import multiprocessing
 
 from handsfree import audio, config, feedback as _feedback
 from handsfree.engine import transcribe as _transcribe
@@ -9,6 +10,7 @@ from handsfree.listener import AudioStream, SilenceEndpointer, VoiceListener, Wa
 from handsfree.recognizer import VoskRecognizer
 from handsfree.recorder import Recorder
 from handsfree.server import WhisperServer
+from handsfree.ui import run_ui
 
 
 def transcribe_and_paste(wav, transcribe, paste, fb) -> bool:
@@ -26,12 +28,13 @@ busy = threading.Lock()  # общий замок авто-паузы (хотке
 
 
 class Dictation:
-    def __init__(self, recorder, transcribe, paste, fb, busy=None):
+    def __init__(self, recorder, transcribe, paste, fb, busy=None, ui_queue=None):
         self._recorder = recorder
         self._transcribe = transcribe
         self._paste = paste
         self._fb = fb
         self._busy = busy or threading.Lock()
+        self._ui_queue = ui_queue
         self.state = "idle"
 
     def on_hotkey(self) -> None:
@@ -40,14 +43,20 @@ class Dictation:
                 return  # другой контур уже диктует — игнорируем
             self.state = "recording"
             self._fb.start()
+            if self._ui_queue:
+                self._ui_queue.put("show")
             self._recorder.start()
         elif self.state == "recording":
             self.state = "transcribing"
             self._fb.stop()
+            if self._ui_queue:
+                self._ui_queue.put("processing")
             wav = self._recorder.stop()
             try:
                 transcribe_and_paste(wav, self._transcribe, self._paste, self._fb)
             finally:
+                if self._ui_queue:
+                    self._ui_queue.put("hide")
                 self._busy.release()
                 self.state = "idle"
         # state == "transcribing": игнорируем повторное нажатие (защита от гонки)
@@ -78,12 +87,18 @@ def main(make_server=WhisperServer) -> None:
         print(f"whisper-server не запустился: {e}")
         sys.exit(1)
 
+    # Start UI Process
+    ui_queue = multiprocessing.Queue()
+    ui_process = multiprocessing.Process(target=run_ui, args=(ui_queue,), daemon=True)
+    ui_process.start()
+
     d = Dictation(
         recorder=Recorder(),
         transcribe=lambda wav: _transcribe(wav, config.LANGUAGE),
         paste=_paste,
         fb=_feedback,
         busy=busy,
+        ui_queue=ui_queue,
     )
 
     _toggle = threading.Event()
@@ -104,6 +119,7 @@ def main(make_server=WhisperServer) -> None:
             _paste,
             _feedback,
         )
+        ui_queue.put("hide")
 
     voice = None
     stream = None
@@ -117,6 +133,7 @@ def main(make_server=WhisperServer) -> None:
             fb=_feedback,
             busy=busy,
             on_capture=_on_capture,
+            ui_queue=ui_queue,
         )
 
         def _voice_loop():
@@ -141,6 +158,8 @@ def main(make_server=WhisperServer) -> None:
         if stream is not None:
             stream.close()
         server.stop()
+        ui_process.terminate()
+        ui_process.join()
 
 
 if __name__ == "__main__":
