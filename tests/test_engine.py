@@ -48,6 +48,21 @@ def test_transcribe_returns_empty_on_connection_error(tmp_path):
         assert engine.transcribe(str(wav)) == ""
 
 
+def test_transcribe_does_not_pin_temperature_to_zero(tmp_path):
+    wav = tmp_path / "x.wav"
+    wav.write_bytes(b"x")
+    captured = {}
+
+    def fake_post(url, files, data, timeout):
+        captured.update(data)
+        return MagicMock(status_code=200, text="ok")
+
+    with patch("handsfree.engine.requests.post", side_effect=fake_post):
+        engine.transcribe(str(wav))
+    assert captured.get("temperature") != "0"
+    assert captured["response_format"] == "text"
+
+
 # --- integration tests (skipped unless a server is running) ---
 
 @requires_server

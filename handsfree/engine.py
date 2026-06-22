@@ -19,7 +19,6 @@ def transcribe(wav_path: str, language: str = "auto") -> str:
                 data={
                     "language": language,
                     "response_format": "text",
-                    "temperature": "0",
                 },
                 timeout=30,
             )
